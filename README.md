@@ -2,7 +2,13 @@
 
 A Windows app for downloading music and video with [yt-dlp](https://github.com/yt-dlp/yt-dlp), plus a Deezer page powered by [GoFi](https://github.com/d-fi/GoFi). Presets, a queue, nightly syncs, a tray icon and a mini mode are included.
 
-### Set up
+### Download
+
+1. Download `DWDS-v1.0.0-win64.zip` from [Releases](https://github.com/dinowiz/dwds/releases) and extract it anywhere (a USB drive works too).
+2. Double-click **DWDS.exe**. Windows SmartScreen may warn about an unrecognised app the first time: choose **More info › Run anyway**.
+3. On first start, open **Tools** and choose **Update both** to install yt-dlp and FFmpeg. They come from their official releases and are checked against their published checksums. **Install or update Deno** adds full YouTube support.
+
+### Build from source
 
 1. Install [Python 3](https://www.python.org/downloads/windows/) for Windows (with Tk, the default).
 2. Clone or download this repository.
@@ -132,3 +138,7 @@ If the window isn't in focus when a download or queue finishes, a Windows notifi
 **Presets and backup:** **Export presets…** and **Import presets…** copy presets to another DWDS folder or computer. If an imported preset has the same name as one of yours, you choose whether it replaces yours. **Back up everything…** saves presets, settings, queue, recent links and preset status in one .zip; **Restore…** brings them back.
 
 **Keyboard shortcuts:** Ctrl+Enter starts the download on the current tab, Ctrl+V (outside a text box) adds copied links, Ctrl+L jumps to the Links box, Ctrl+F focuses Deezer search on its tab or opens Quick search elsewhere, Ctrl+P pauses or resumes, Ctrl+1 … 6 switch tabs.
+
+## License
+
+DWDS is released under the [MIT License](LICENSE). yt-dlp, FFmpeg, Deno and GoFi are separate projects with their own licenses. DWDS downloads them from their official releases and doesn't bundle them. Use the Deezer page only with your own account and in line with Deezer's terms and the law where you live.

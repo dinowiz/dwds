@@ -2566,6 +2566,10 @@ class Studio:
             elif kind == "versions":
                 text, self.installed_ytdlp, self.installed_deno = value
                 self.versions.set(text)
+                if "missing" in text and not getattr(self, "told_missing", False):
+                    self.told_missing = True  # first run of a fresh copy: the tools aren't installed yet
+                    self.write("yt-dlp or FFmpeg isn't installed yet. Open Tools and choose Update both to "
+                               "install them (Deezer downloads don't need them).", link=None)
                 self.show_update()
             elif kind == "latest":
                 self.latest_ytdlp = value

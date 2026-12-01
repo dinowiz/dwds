@@ -6,6 +6,7 @@
 
 !/.gitignore
 !/README.md
+!/LICENSE
 !/*.py
 !/studio.pyw
 !/icon.ico
