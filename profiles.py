@@ -70,6 +70,15 @@ def is_url(text):
     return url.scheme in ("http", "https") and bool(url.hostname) and not any(c.isspace() for c in text)
 
 
+def is_youtube_url(url):
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".")
+    except ValueError:
+        return False  # The download worker reports invalid URLs from saved queue entries.
+    return any(host == domain or host.endswith("." + domain)
+               for domain in ("youtube.com", "youtu.be", "youtube-nocookie.com"))
+
+
 def resolve(path):
     """Turns a stored folder into a full path. Folders may omit the drive letter ('\\Music'),
     meaning the drive DWDS runs from, or be relative to the DWDS folder, so copies stay portable."""
@@ -144,7 +153,10 @@ class Profile:
         if self.speed_limit and not valid_rate(self.speed_limit):
             raise ValueError("Enter the speed limit as a number with K or M after it, like 500K or 2M.")
         args = [str(BIN / "yt-dlp.exe"), "--ignore-config", "--newline", "--encoding", "utf-8",
-                "--ffmpeg-location", str(BIN), *js_runtime(), *tokens(self.options)]
+                "--ffmpeg-location", str(BIN), *js_runtime()]
+        if is_youtube_url(self.url):
+            args += ["-t", "sleep"]
+        args += tokens(self.options)
         if self.cookies:
             args += ["--cookies-from-browser", self.cookies]
         if self.square_art:

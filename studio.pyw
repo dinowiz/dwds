@@ -28,8 +28,8 @@ import tray
 from deezer_tab import DeezerTab
 from notify import notify
 from profiles import (APP_NAME, BIN, BROWSERS, DATA_FILES, DEFAULT, LOGS, QUICK_ARCHIVE, ROOT, SCHEDULES, SHORT_NAME,
-                      Profile,
-                      is_url, load, load_history, load_recent, load_settings, load_status, portable, read_json, resolve,
+                      Profile, is_url, is_youtube_url, load, load_history, load_recent, load_settings, load_status,
+                      portable, read_json, resolve,
                       save_history, save, save_recent, save_settings, save_status, tokens, write_json)
 from queue_tab import QueueTab, ago
 from run_log import RunLog
@@ -1015,8 +1015,8 @@ class Studio:
             messagebox.showinfo("Repair missing files", "Save the preset first.")
             return
         if not messagebox.askyesno("Repair missing files",
-                                   f"Check every item of “{p.name}” and download any that are missing from its "
-                                   "folder? This takes longer than a normal sync."):
+                                   f"Check every item of “{p.name}” and download any missing or empty files? "
+                                   "This takes longer than a normal sync."):
             return
         # Keep existing files even when Settings says to replace them: repair only fills gaps.
         self.download(replace(p, archive="", fast_sync=False), "Repairing", ["--no-force-overwrites"])
@@ -2486,6 +2486,9 @@ class Studio:
     def fill_batch(self):
         """Starts queue items until the Settings › Downloads limit of parallel downloads is reached."""
         while self.batch.items and not self.cancelled and len(self.tasks) < self.parallel():
+            if is_youtube_url(self.batch.items[0].url) and any(
+                    t["profile"] and is_youtube_url(t["profile"].url) for t in self.tasks.values()):
+                break
             p = self.batch.take()
             if self.batch.full.get() and p.fast_sync:
                 p = replace(p, fast_sync=False)
@@ -2514,11 +2517,6 @@ class Studio:
             return "Update complete"
         self.run("Updating tools", job)
 
-    def kill(self, proc):
-        if proc and proc.poll() is None:
-            subprocess.run(["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"],
-                           capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-
     def cancel(self):
         if not self.busy or all(t["profile"] is None for t in self.tasks.values()):
             return  # tool updates can't be stopped part way
@@ -2527,7 +2525,7 @@ class Studio:
         self.cancelled = True
         self.set_status("Stopping…")
         for task in self.tasks.values():
-            self.kill(task["proc"])
+            procutil.kill_tree(task["proc"])
         self.update_controls()
 
     def toggle_pause(self):
@@ -2613,7 +2611,7 @@ class Studio:
                 if tid in self.tasks:
                     self.tasks[tid]["proc"] = proc
                     if self.cancelled:
-                        self.kill(proc)
+                        procutil.kill_tree(proc)
                     elif self.paused:
                         procutil.set_paused(proc.pid, True)
                     self.update_controls()
@@ -2659,6 +2657,8 @@ class Studio:
                 self.batch.push_front(p)
             elif isinstance(value, runner.Result):
                 detail = "Done" if ok else f"{len(value.errors) or 1} failed"
+                if value.rate_limited:
+                    detail = "YouTube rate limit"
                 self.batch.add_result(p.label, len(value.new), value.archived, detail, "ok" if ok else "error")
             else:
                 self.batch.add_result(p.label, "", "", "Failed", "error")

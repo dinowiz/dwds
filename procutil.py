@@ -1,5 +1,6 @@
-"""Pause and resume a download: suspends yt-dlp and everything it started (FFmpeg, its own child process)."""
+"""Pause, resume or stop a downloader and its child processes on Windows."""
 import ctypes
+import subprocess
 from ctypes import wintypes
 
 TH32CS_SNAPPROCESS = 0x2
@@ -52,3 +53,11 @@ def set_paused(pid, paused):
                 action(handle)
             finally:
                 kernel32.CloseHandle(handle)
+
+
+def kill_tree(proc):
+    if proc and proc.poll() is None:
+        stopped = subprocess.run(["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"],
+                                 capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        if stopped.returncode and proc.poll() is None:
+            proc.kill()
