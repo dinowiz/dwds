@@ -4,7 +4,7 @@ A Windows app for downloading music and video with [yt-dlp](https://github.com/y
 
 ### Download
 
-1. Download `DWDS-v1.0.0-win64.zip` from [Releases](https://github.com/dinowiz/dwds/releases) and extract it anywhere (a USB drive works too).
+1. Download the Windows ZIP from the [latest release](https://github.com/dinowiz/dwds/releases/latest) and extract it anywhere (a USB drive works too).
 2. Double-click **DWDS.exe**. Windows SmartScreen may warn about an unrecognised app the first time: choose **More info › Run anyway**.
 3. On first start, open **Tools** and choose **Update both** to install yt-dlp and FFmpeg. They come from their official releases and are checked against their published checksums. **Install or update Deno** adds full YouTube support.
 
