@@ -1,0 +1,21 @@
+# Allow-list: ignore everything, then let through only the app's own source.
+# Personal data (presets.json, settings.json, queue.json, recent.json, history.json, status.json,
+# quick-archive.txt), the Deezer sign-in (deezer-account.dpapi), logs, backups, the bundled
+# Python runtime and downloaded tools (bin\) all stay on this machine.
+/*
+
+!/.gitignore
+!/README.md
+!/*.py
+!/studio.pyw
+!/icon.ico
+!/logo.png
+
+!/build/
+/build/*
+!/build/build.py
+!/build/launcher.cs
+!/build/make_icon.py
+
+__pycache__/
+*.pyc
