@@ -195,7 +195,7 @@ class Studio:
         self.notebook.add(self.batch, text="Queue")
         self.notebook.add(self.tools, text="Tools")
         self.notebook.add(prefs, text="Settings")
-        self.deezer = DeezerTab(self.notebook, settings=self.settings, store=self.store_settings,
+        self.deezer = DeezerTab(self.notebook, player_parent=body, settings=self.settings, store=self.store_settings,
                                 log=self.write, finished=self.deezer_finished, on_account=self.deezer_account)
         self.notebook.insert(0, self.deezer, text="Deezer")  # first tab, open on start
         self.notebook.select(self.deezer)
@@ -619,12 +619,12 @@ class Studio:
 
     def build_activity(self, body):
         holder = tk.Frame(body, bd=0, highlightthickness=1)
-        holder.pack(side="bottom", fill="both", expand=True)
-        meter = ttk.Frame(body, style="Bg.TFrame")
+        self.activity_meter = meter = ttk.Frame(body, style="Bg.TFrame")
         meter.pack(side="bottom", fill="x", pady=(2, 6))
         activity = ttk.Frame(body, style="Bg.TFrame")
         activity.pack(side="bottom", fill="x", pady=(12, 4))
-        ttk.Label(activity, text="Activity", style="BgSection.TLabel").pack(side="left")
+        self.activity_toggle = ttk.Button(activity, command=self.toggle_activity)
+        self.activity_toggle.pack(side="left")
         for text, command in (("Clear", self.clear_log), ("Logs folder", lambda: self.open_log(folder=True))):
             ttk.Button(activity, text=text, command=command).pack(side="right", padx=(6, 0))
         self.open_log_button = ttk.Button(activity, text="Open run log", state="disabled", command=self.open_log)
@@ -649,6 +649,27 @@ class Studio:
         self.log.tag_bind("link", "<Button-1>", self.open_log_link)
         self.log.tag_bind("link", "<Enter>", lambda e: self.log.configure(cursor="hand2"))
         self.log.tag_bind("link", "<Leave>", lambda e: self.log.configure(cursor=""))
+
+        self.show_activity(self.settings.get("activity_visible", True))
+        body.bind("<Configure>", self.fit_activity, add="+")
+
+    def fit_activity(self, event):
+        lines = 2 if event.height < 700 else 5
+        if int(self.log.cget("height")) != lines:
+            self.log.configure(height=lines)
+
+    def show_activity(self, visible):
+        if visible:
+            self.log_holder.pack(side="bottom", fill="x", before=self.activity_meter)
+            self.log.see("end")
+        else:
+            self.log_holder.pack_forget()
+        self.activity_toggle.configure(text="Hide activity" if visible else "Show activity")
+
+    def toggle_activity(self):
+        visible = not self.log_holder.winfo_manager()
+        self.show_activity(visible)
+        self.store_settings(activity_visible=visible)
 
     # Theme ------------------------------------------------------------------
 

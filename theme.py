@@ -111,7 +111,7 @@ def style(root, s, p):
     s.configure("BgSection.TLabel", background=p["bg"], font=("Segoe UI Semibold", 12))
     s.configure("BgMuted.TLabel", background=p["bg"], foreground=p["muted"])
     button = dict(background=p["raised"], foreground=p["ink"], bordercolor=p["border"],
-                  lightcolor=p["raised"], darkcolor=p["raised"], padding=(12, 6), relief="flat")
+                  lightcolor=p["raised"], darkcolor=p["raised"], padding=(10, 5), relief="flat")
     s.configure("TButton", **button)
     s.map("TButton", background=[("disabled", p["surface"]), ("pressed", p["border"]), ("active", p["hover"])],
           lightcolor=[("active", p["hover"])], darkcolor=[("active", p["hover"])],
@@ -164,7 +164,7 @@ def style(root, s, p):
     s.configure("Treeview", background=p["field"], fieldbackground=p["field"], foreground=p["ink"],
                 bordercolor=p["border"], lightcolor=p["field"], darkcolor=p["field"], rowheight=row_height(root))
     s.map("Treeview", background=[("selected", p["accent_soft"])], foreground=[("selected", p["ink"])])
-    s.configure("Treeview.Heading", background=p["raised"], foreground=p["muted"], bordercolor=p["border"],
+    s.configure("Treeview.Heading", background=p["raised"], foreground=p["ink"], bordercolor=p["border"],
                 lightcolor=p["raised"], darkcolor=p["raised"], relief="flat", padding=(8, 5),
                 font=("Segoe UI Semibold", 9))
     s.map("Treeview.Heading", background=[("active", p["hover"])])
@@ -177,7 +177,7 @@ def style(root, s, p):
     # Pill toggles (segmented filters): radio buttons drawn without the round indicator.
     s.layout("Pill.TRadiobutton", [("Radiobutton.padding", {"sticky": "nswe", "children": [
         ("Radiobutton.label", {"sticky": "nswe"})]})])
-    s.configure("Pill.TRadiobutton", background=p["raised"], foreground=p["muted"], padding=(14, 6),
+    s.configure("Pill.TRadiobutton", background=p["raised"], foreground=p["muted"], padding=(12, 5),
                 font=("Segoe UI Semibold", 9), anchor="center")
     s.map("Pill.TRadiobutton", background=[("selected", p["accent"]), ("active", p["hover"])],
           foreground=[("selected", p["accent_ink"]), ("disabled", p["disabled"]), ("active", p["ink"])])
@@ -196,7 +196,12 @@ def style(root, s, p):
     s.configure("CardIcon.TButton", font=(ICON_FAMILY, 11), padding=(8, 5), background=p["raised"],
                 lightcolor=p["raised"], darkcolor=p["raised"], bordercolor=p["raised"])
     s.map("CardIcon.TButton", background=[("active", p["hover"])], bordercolor=[("active", p["border"])])
-    s.configure("Art.Treeview", rowheight=max(44, row_height(root)))
+    s.configure("Link.TButton", foreground=p["accent_text"], background=p["raised"],
+                lightcolor=p["raised"], darkcolor=p["raised"], bordercolor=p["raised"],
+                padding=(0, 0), font=("Segoe UI", 9, "underline"))
+    s.map("Link.TButton", background=[("active", p["hover"])],
+          bordercolor=[("focus", p["accent_text"])])
+    s.configure("Art.Treeview", rowheight=max(40, row_height(root)))
     s.configure("Player.Horizontal.TProgressbar", background=p["accent"], troughcolor=p["border"],
                 bordercolor=p["raised"], lightcolor=p["accent"], darkcolor=p["accent"], thickness=4)
     s.configure("Thumbs.Treeview", rowheight=max(36, row_height(root)))
