@@ -10,12 +10,15 @@ import sys
 import threading
 import time
 import tkinter as tk
+import webbrowser
 import zipfile
-from datetime import datetime, timedelta
+from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from dataclasses import asdict, replace
 from tkinter import colorchooser, filedialog, font as tkfont, messagebox, simpledialog, ttk
 
+import app_update
 import dragdrop
 import integration
 import lookup
@@ -33,7 +36,8 @@ from profiles import (APP_NAME, BIN, BROWSERS, DATA_FILES, DEFAULT, LOGS, QUICK_
                       save_history, save, save_recent, save_settings, save_status, tokens, write_json)
 from queue_tab import QueueTab, ago
 from run_log import RunLog
-from updates import DENO, TOOLS, latest_deno, latest_ytdlp, newer, update, version
+from updates import (DENO, DWDS_REPO, DWDS_VERSION, TOOLS, check_delay, latest_deno, latest_dwds,
+                     latest_ytdlp, newer, stable_tag, update, version)
 
 FORMATS = ("Custom options", "MP3 • 320 kbps", "MP3 • 160 kbps", "MP3 • V0 (best VBR)",
            "Original audio (no re-encode)", "Best video + audio")
@@ -231,6 +235,7 @@ class Studio:
         self.root.after(400, self.start_checks)
 
     def start_checks(self):
+        self.schedule_dwds_check()
         for task in (self.read_versions, self.read_schedule, self.check_for_update, lookup.clean_thumbs):
             threading.Thread(target=task, daemon=True).start()
 
@@ -476,14 +481,29 @@ class Studio:
         self.show_history()
 
     def build_tools(self, tools):
+        self.dwds_timer = None
+        self.dwds_checking = False
+        self.dwds_installing = False
+        app = ttk.Frame(tools, style="Card.TFrame", padding=(8, 4))
+        app.pack(fill="x", pady=(0, 6))
+        ttk.Label(app, text=f"DWDS {DWDS_VERSION}", style="CardTitle.TLabel").pack(side="left")
+        self.dwds_check = ttk.Button(app, text="Check for updates", command=self.check_dwds)
+        self.dwds_check.pack(side="right")
+        self.dwds_release = ttk.Button(app, text="View release", width=0, style="Link.TButton", command=self.open_dwds_release)
+        self.dwds_install = ttk.Button(app, text="Install & restart", width=0, style="Accent.TButton",
+                                       command=self.install_dwds)
+        self.dwds_rollback = ttk.Button(app, text="Roll back", width=0, command=lambda: self.install_dwds(True))
+        if app_update.last_backup(ROOT, DWDS_VERSION):
+            self.dwds_rollback.pack(side="right", padx=(0, 6))
+        self.dwds_status = ttk.Label(app, style="CardSmall.TLabel")
+        self.dwds_status.pack(side="left", padx=10)
         ttk.Label(tools, text="Installed tools", style="Section.TLabel").pack(anchor="w")
         self.versions = tk.StringVar(value="Reading installed versions…")
         ttk.Label(tools, textvariable=self.versions, justify="left", font=self.mono).pack(anchor="w", pady=(8, 2))
         self.update_note = tk.StringVar()
         ttk.Label(tools, textvariable=self.update_note, style="Accent.TLabel").pack(anchor="w")
-        ttk.Label(tools, text="Updates use yt-dlp stable and the BtbN Windows x64 GPL build of FFmpeg. "
-                              "Deno lets yt-dlp get every YouTube format.",
-                  wraplength=620, style="Muted.TLabel").pack(anchor="w", pady=6)
+        ttk.Label(tools, text="Install Deno for full YouTube format support.",
+                  style="Muted.TLabel").pack(anchor="w", pady=3)
         bar = ttk.Frame(tools)
         bar.pack(anchor="w")
         self.update_buttons = []
@@ -492,7 +512,7 @@ class Studio:
             button = ttk.Button(bar, text=label, command=lambda n=names: self.begin_update(n))
             button.pack(side="left", padx=(0, 6))
             self.update_buttons.append(button)
-        ttk.Separator(tools).pack(fill="x", pady=16)
+        ttk.Separator(tools).pack(fill="x", pady=6)
         ttk.Label(tools, text="Nightly sync", style="Section.TLabel").pack(anchor="w")
         ttk.Label(tools, text="Runs every saved preset once a day while you're signed in to Windows, "
                               "then shows a notification.", wraplength=640, style="Muted.TLabel").pack(anchor="w", pady=6)
@@ -504,7 +524,7 @@ class Studio:
         ttk.Button(row, text="Turn on", command=self.enable_schedule).pack(side="left")
         ttk.Button(row, text="Turn off", command=self.disable_schedule).pack(side="left", padx=6)
         self.schedule_text = tk.StringVar(value="Checking…")
-        ttk.Label(tools, textvariable=self.schedule_text, style="Accent.TLabel").pack(anchor="w", pady=8)
+        ttk.Label(tools, textvariable=self.schedule_text, style="Accent.TLabel").pack(anchor="w", pady=4)
 
     def build_settings(self, prefs):
         prefs.columnconfigure((0, 1), weight=1, uniform="prefs")
@@ -805,13 +825,118 @@ class Studio:
             results.append(f"{name:<12} {value}")
         self.events.put(("versions", ("\n".join(results), ytdlp, deno)))
 
-    def check_for_update(self):
-        checked = self.settings.get("update_checked")
-        try:
-            if checked and datetime.now() - datetime.fromisoformat(checked) < timedelta(days=1):
+    def schedule_dwds_check(self):
+        if self.dwds_checking or self.dwds_timer is not None:
+            return
+        delay = check_delay(self.settings.get("dwds_checked")) if stable_tag(self.settings.get("latest_dwds")) else 0
+        if delay:
+            self.show_dwds_status()
+            self.dwds_timer = self.root.after(delay * 1000, self.check_dwds)
+        else:
+            self.check_dwds()
+
+    def check_dwds(self):
+        if self.dwds_checking or self.dwds_installing:
+            return
+        if self.dwds_timer is not None:
+            self.root.after_cancel(self.dwds_timer)
+            self.dwds_timer = None
+        self.dwds_checking = True
+        self.dwds_check.state(["disabled"])
+        self.dwds_install.state(["disabled"])
+        self.dwds_rollback.state(["disabled"])
+        self.dwds_status.configure(text="Checking for updates…")
+
+        def fetch():
+            try:
+                tag = latest_dwds()
+            except (OSError, HTTPException, ValueError):
+                tag = None
+            self.events.put(("latest_dwds", tag))
+
+        threading.Thread(target=fetch, daemon=True).start()
+
+    def dwds_available(self):
+        tag = self.settings.get("latest_dwds")
+        return stable_tag(tag) and newer(tag, DWDS_VERSION)
+
+    def show_dwds_status(self, failed=False):
+        if self.dwds_available():
+            status = f"{self.settings['latest_dwds']} available"
+            if failed:
+                status += " · Check failed"
+            self.dwds_release.pack(side="right", before=self.dwds_check, padx=(0, 6))
+            self.dwds_install.pack(side="right", before=self.dwds_release, padx=(0, 6))
+        else:
+            self.dwds_release.pack_forget()
+            self.dwds_install.pack_forget()
+            status = "Couldn’t check. Try again later." if failed else "Up to date"
+        self.dwds_status.configure(text=status)
+        self.show_update()
+
+    def dwds_checked(self, tag):
+        self.dwds_checking = False
+        self.dwds_check.state(["!disabled"])
+        self.dwds_install.state(["!disabled"])
+        self.dwds_rollback.state(["!disabled"])
+        if tag:
+            if newer(tag, DWDS_VERSION) and tag != self.settings.get("latest_dwds"):
+                self.write(f"DWDS {tag} is available. Open Tools to view the release.")
+            self.store_settings(latest_dwds=tag, dwds_checked=datetime.now().isoformat(timespec="seconds"))
+        self.show_dwds_status(failed=not tag)
+        self.dwds_timer = self.root.after(86_400_000, self.check_dwds)
+
+    def install_dwds(self, rollback=False):
+        if self.dwds_installing or self.dwds_checking or (not rollback and not self.dwds_available()):
+            return
+        if self.busy or self.batch.running or self.deezer.downloading:
+            messagebox.showinfo(APP_NAME, "Wait for downloads and tool updates to finish first.", parent=self.root)
+            return
+        if rollback:
+            backup = app_update.last_backup(ROOT, DWDS_VERSION)
+            if not backup:
+                messagebox.showerror(APP_NAME, "The previous DWDS backup is unavailable.", parent=self.root)
                 return
-        except ValueError:
+            if not messagebox.askyesno("Roll back DWDS", f"Restore DWDS {backup['previous']} and restart? "
+                                       "Your current settings and downloads will stay in place.", parent=self.root):
+                return
+        self.dwds_installing = True
+        for button in (self.dwds_check, self.dwds_install, self.dwds_rollback):
+            button.state(["disabled"])
+        self.dwds_status.configure(text="Preparing…")
+
+        def prepare():
+            try:
+                work = app_update.prepare(ROOT, rollback, lambda text: self.events.put(("dwds_progress", text)))
+            except Exception as exc:
+                self.events.put(("dwds_failed", str(exc)))
+            else:
+                self.events.put(("dwds_ready", work))
+
+        threading.Thread(target=prepare, daemon=True).start()
+
+    def dwds_failed(self, reason):
+        self.dwds_installing = False
+        for button in (self.dwds_check, self.dwds_install, self.dwds_rollback):
+            button.state(["!disabled"])
+        self.show_dwds_status()
+        self.write(f"DWDS update stopped: {reason}")
+        messagebox.showerror(APP_NAME, "DWDS was not changed. Check Activity for details and try again.", parent=self.root)
+
+    def open_dwds_release(self):
+        if not self.dwds_available():
+            return
+        url = f"https://github.com/{DWDS_REPO}/releases/tag/{self.settings['latest_dwds']}"
+        try:
+            if webbrowser.open(url):
+                return
+        except (OSError, webbrowser.Error):
             pass
+        messagebox.showinfo(APP_NAME, f"Open this release in your browser:\n{url}", parent=self.root)
+
+    def check_for_update(self):
+        if check_delay(self.settings.get("update_checked")):
+            return
         if (BIN / DENO).exists():
             try:
                 self.events.put(("latest_deno", latest_deno()))
@@ -825,11 +950,11 @@ class Studio:
     def show_update(self):
         available = bool(self.installed_ytdlp and self.latest_ytdlp and newer(self.latest_ytdlp, self.installed_ytdlp))
         latest_deno = self.settings.get("latest_deno")
-        deno = bool(self.installed_deno and latest_deno and newer(latest_deno, self.installed_deno))
         notes = [f"yt-dlp {self.latest_ytdlp} is available."] if available else []
-        notes += ([f"Deno {latest_deno.lstrip('v')} is available."] if deno else [])
+        if self.installed_deno and isinstance(latest_deno, str) and newer(latest_deno, self.installed_deno):
+            notes.append(f"Deno {latest_deno.lstrip('v')} is available.")
         self.update_note.set("  ".join(notes))
-        self.notebook.tab(self.tools, text="Tools  •" if notes else "Tools")
+        self.notebook.tab(self.tools, text="Tools  •" if notes or self.dwds_available() else "Tools")
         if hasattr(self, "sidebar"):
             self.sidebar.refresh()
         return available
@@ -2011,6 +2136,9 @@ class Studio:
             self.restart()
 
     def restart(self):
+        if self.dwds_installing:
+            messagebox.showinfo(APP_NAME, "Wait for the DWDS update to finish.")
+            return
         if self.deezer.downloading:
             messagebox.showinfo(APP_NAME, "Wait for the Deezer download to finish before restarting.")
             return
@@ -2590,6 +2718,24 @@ class Studio:
                     self.write("yt-dlp or FFmpeg isn't installed yet. Open Tools and choose Update both to "
                                "install them (Deezer downloads don't need them).", link=None)
                 self.show_update()
+            elif kind == "dwds_progress":
+                self.dwds_status.configure(text=value)
+            elif kind == "dwds_failed":
+                self.dwds_failed(value)
+            elif kind == "dwds_ready":
+                if self.busy or self.batch.running or self.deezer.downloading:
+                    shutil.rmtree(value, ignore_errors=True)
+                    self.dwds_failed("Wait for downloads and tool updates to finish.")
+                    continue
+                try:
+                    app_update.start_helper(value)
+                except OSError as exc:
+                    self.dwds_failed(str(exc))
+                else:
+                    self.shutdown()
+                    return
+            elif kind == "latest_dwds":
+                self.dwds_checked(value)
             elif kind == "latest":
                 self.latest_ytdlp = value
                 self.store_settings(latest_ytdlp=value, update_checked=datetime.now().isoformat(timespec="seconds"))
@@ -2739,7 +2885,9 @@ class Studio:
 
     def quit(self):
         self.quitting = False
-        if self.deezer.downloading:
+        if self.dwds_installing:
+            messagebox.showinfo(APP_NAME, "Wait for the DWDS update to finish.")
+        elif self.deezer.downloading:
             messagebox.showinfo(APP_NAME, "Wait for the Deezer download to finish before closing.")
         elif not self.busy:
             self.shutdown()
@@ -2762,6 +2910,7 @@ def main():
     kernel = ctypes.windll.kernel32
     kernel.CreateMutexW.restype = ctypes.c_void_p
     args = sys.argv[1:]
+    update_token = os.environ.pop(app_update.TOKEN, None)
     mutex = kernel.CreateMutexW(None, False, "Local\\DWDS")  # held until exit
     already_open = kernel.GetLastError() == 183
     if "--restart" in args:
@@ -2781,7 +2930,7 @@ def main():
                 notify(SHORT_NAME, f"Nightly sync skipped because {SHORT_NAME} was busy.")
             return 0
         return sync.sync_all()
-    if already_open:
+    if already_open and not update_token:
         if tray.send(link or "--show") or "--tray" in args:
             return 0
         window = tk.Tk()
@@ -2792,7 +2941,13 @@ def main():
     window = tk.Tk()
     try:
         studio = Studio(window)
+        if update_token:
+            window.update_idletasks()
+            app_update.confirm_start(ROOT, update_token, DWDS_VERSION)
     except Exception as exc:
+        if update_token:
+            window.destroy()
+            return 1
         window.withdraw()
         messagebox.showerror(APP_NAME, str(exc))
         window.destroy()

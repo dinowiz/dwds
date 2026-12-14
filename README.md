@@ -8,7 +8,19 @@ A Windows app for downloading music and video with [yt-dlp](https://github.com/y
 2. Double-click **DWDS.exe**. Windows SmartScreen may warn about an unrecognised app the first time: choose **More info › Run anyway**.
 3. On first start, open **Tools** and choose **Update both** to install yt-dlp and FFmpeg. They come from their official releases and are checked against their published checksums. **Install or update Deno** adds full YouTube support.
 
+### Updating DWDS
+
+**From v1.1.0 or earlier**, quit DWDS, including its tray icon. Download and extract the Windows ZIP. Copy the contents of its DWDS folder over your current app folder. This first manual upgrade adds the in-app installer.
+
+**From v1.1.1 onward**, open **Tools → Check for updates**. Choose **View release** to read the changes. Save your edits and wait for downloads to finish, then choose **Install & restart**. DWDS verifies the Windows ZIP against the SHA-256 published by GitHub, backs up the app and bundled Python, and restarts. It leaves your settings, presets, queue, sign-in, installed tools and media in place.
+
+If installation fails or the new version cannot open its window within 60 seconds, DWDS attempts to restore and reopen the previous version. If you want to undo a successful update later, use **Tools → Roll back** and confirm. Rollback changes the app version and keeps your current data.
+
+App backups stay in `.dwds-updates` inside the DWDS folder. Keep that folder for rollback. For manual recovery after an interruption, close DWDS and copy the contents of the appropriate backup’s `previous` folder into the app folder. Use **Back up everything** separately for your personal settings and presets.
+
 ### Build from source
+
+For a new release, set `DWDS_VERSION` in `updates.py` to the Git tag and keep the module list in `app_update.py` current. Publish the Windows package as `DWDS-vX.Y.Z-win64.zip` with a single `DWDS/` folder containing the launcher, runtime, app modules and assets. Exclude personal files, tests and downloader tools.
 
 1. Install [Python 3](https://www.python.org/downloads/windows/) for Windows (with Tk, the default).
 2. Clone or download this repository.
@@ -128,7 +140,8 @@ If the window isn't in focus when a download or queue finishes, a Windows notifi
 
 ## Tools
 
-- **Updates.** Shows installed versions and updates yt-dlp, FFmpeg/ffprobe, or both. **Install or update Deno** adds the JavaScript runtime yt-dlp needs to get every YouTube format; DWDS uses it automatically when it's in `bin\`. Downloads are checked against the release SHA-256 digests and version-tested before they replace anything in `bin\`. FFmpeg comes from the BtbN win64 GPL build. Once a day the app checks for a new yt-dlp release; when there is one, the Tools tab shows a dot. The daily update check also looks for new Deno releases.
+- **DWDS updates.** Tools shows the installed app version and checks GitHub for a stable Windows release once a day. A dot on Tools indicates an available update. [Install or roll back DWDS](#updating-dwds) when you're ready.
+- **Downloader updates.** Shows installed versions and updates yt-dlp, FFmpeg/ffprobe, or both. **Install or update Deno** adds the JavaScript runtime yt-dlp needs to get every YouTube format; DWDS uses it automatically when it's in `bin\`. Downloads are checked against the release SHA-256 digests and version-tested before they replace anything in `bin\`. FFmpeg comes from the BtbN win64 GPL build. Once a day the app checks for a new yt-dlp release; when there is one, the Tools tab shows a dot. The daily update check also looks for new Deno releases.
 - **Nightly sync.** Adds a Windows Task Scheduler entry that runs `DWDS.exe --sync-all` every day at the chosen time, while you're signed in. It runs the presets set to sync that night, retries failures once, writes a `sync` log and shows a notification. On Sundays it ignores Fast sync and checks every preset in full, and also runs presets set to *Sundays only*. If the app is open at that time, the open window runs the sync instead (it's skipped if a download is already running). After moving the folder, choose **Turn on** again so the task points at the new location.
 
 ## Mini mode
